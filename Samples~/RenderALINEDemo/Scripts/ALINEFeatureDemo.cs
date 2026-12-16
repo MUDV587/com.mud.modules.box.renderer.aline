@@ -24,6 +24,7 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
         }
 
         [SerializeField] MonoBehaviour rendererBehaviour;
+        [SerializeField] Camera targetCamera;
         [SerializeField] TMP_Text stats;
         [SerializeField] Row[] rows;
 
@@ -54,8 +55,8 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
             switch (row.key)
             {
                 case "Space":
-                    row.options[0].onClick.AddListener(() => { space = SelectionBoxSpace.Screen; SetDefaultRect(); Apply(); });
-                    row.options[1].onClick.AddListener(() => { space = SelectionBoxSpace.WorldXZ; SetDefaultRect(); Apply(); });
+                    row.options[0].onClick.AddListener(() => SetSpace(SelectionBoxSpace.Screen));
+                    row.options[1].onClick.AddListener(() => SetSpace(SelectionBoxSpace.WorldXZ));
                     break;
                 case "Fill":
                     row.options[0].onClick.AddListener(() => { fillOn = false; Apply(); });
@@ -176,6 +177,33 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
                     }
                 }
             }
+        }
+
+        Vector3 _savedPosition;
+        Quaternion _savedRotation;
+        bool _hasSavedView;
+
+        void SetSpace(SelectionBoxSpace next)
+        {
+            if (space == next) return;
+            if (targetCamera != null)
+            {
+                if (next == SelectionBoxSpace.WorldXZ)
+                {
+                    _savedPosition = targetCamera.transform.position;
+                    _savedRotation = targetCamera.transform.rotation;
+                    _hasSavedView = true;
+                    targetCamera.transform.SetPositionAndRotation(new Vector3(0f, 20f, 0f), Quaternion.Euler(90f, 0f, 0f));
+                }
+                else if (_hasSavedView)
+                {
+                    targetCamera.transform.SetPositionAndRotation(_savedPosition, _savedRotation);
+                    _hasSavedView = false;
+                }
+            }
+            space = next;
+            SetDefaultRect();
+            Apply();
         }
 
         void SetDefaultRect()

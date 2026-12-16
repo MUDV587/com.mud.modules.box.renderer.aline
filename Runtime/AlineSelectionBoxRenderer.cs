@@ -92,16 +92,15 @@ namespace MUD.Modules.SelectionBox.Render.Aline
                     draw.SolidRectangle(new Rect(rect.xMin, rect.yMin, rect.width, rect.height));
             }
 
-            // --- outline ---
+            // --- outline (drawn as thin solid rects so it shares the reliable fill path) ---
             if (style.StrokeEnabled && stroke.a > 0.001f)
             {
-                using (Draw.ingame.WithLineWidth(strokeWidth))
                 using (Draw.ingame.WithColor(stroke))
                 {
                     var r = new Rect(rect.xMin, rect.yMin, rect.width, rect.height);
                     if (style.LineMode == SelectionBoxLineMode.Solid)
                     {
-                        draw.WireRectangle(r);
+                        SolidBorder(draw, r, strokeWidth);
                     }
                     else
                     {
@@ -113,30 +112,50 @@ namespace MUD.Modules.SelectionBox.Render.Aline
                         dash *= scale; gap *= scale;
                         float offset = _dashOffset + style.DashOffset;
 
-                        // draw dashed edges
-                        Vector2 a = new Vector2(r.xMin, r.yMin), b = new Vector2(r.xMin, r.yMax), c = new Vector2(r.xMax, r.yMax), d = new Vector2(r.xMax, r.yMin);
-                        DrawDashed(draw, a, b, dash, gap, offset);
-                        DrawDashed(draw, b, c, dash, gap, offset);
-                        DrawDashed(draw, c, d, dash, gap, offset);
-                        DrawDashed(draw, d, a, dash, gap, offset);
+                        float half = strokeWidth * 0.5f;
+                        var rr = new Rect(r.xMin + half, r.yMin + half, r.width - strokeWidth, r.height - strokeWidth);
+                        Vector2 a = new Vector2(rr.xMin, rr.yMin), b = new Vector2(rr.xMin, rr.yMax), c = new Vector2(rr.xMax, rr.yMax), d = new Vector2(rr.xMax, rr.yMin);
+                        DashedEdge(draw, a, b, strokeWidth, dash, gap, offset);
+                        DashedEdge(draw, b, c, strokeWidth, dash, gap, offset);
+                        DashedEdge(draw, c, d, strokeWidth, dash, gap, offset);
+                        DashedEdge(draw, d, a, strokeWidth, dash, gap, offset);
                     }
                 }
             }
         }
 
-        private static void DrawDashed(Drawing.CommandBuilder2D draw, Vector2 from, Vector2 to, float dash, float gap, float offset)
+        private static void SolidBorder(Drawing.CommandBuilder2D draw, Rect r, float t)
+        {
+            t = Mathf.Min(t, Mathf.Min(r.width, r.height) * 0.5f);
+            if (t <= 0f) return;
+            draw.SolidRectangle(new Rect(r.xMin, r.yMin, r.width, t));
+            draw.SolidRectangle(new Rect(r.xMin, r.yMax - t, r.width, t));
+            draw.SolidRectangle(new Rect(r.xMin, r.yMin + t, t, r.height - 2f * t));
+            draw.SolidRectangle(new Rect(r.xMax - t, r.yMin + t, t, r.height - 2f * t));
+        }
+
+        private static void DashedEdge(Drawing.CommandBuilder2D draw, Vector2 from, Vector2 to, float thickness, float dash, float gap, float offset)
         {
             Vector2 dir = to - from;
             float len = dir.magnitude;
             if (len <= 0.0001f) return;
             dir /= len;
-            float period = dash + gap;
+            bool horizontal = Mathf.Abs(dir.x) > Mathf.Abs(dir.y);
+            float period = Mathf.Max(0.0001f, dash + gap);
             float t = -((offset % period) + period) % period;
             while (t < len)
             {
                 float s0 = Mathf.Max(t, 0f);
                 float s1 = Mathf.Min(t + dash, len);
-                if (s1 > s0) draw.Line(from + dir * s0, from + dir * s1);
+                if (s1 > s0)
+                {
+                    Vector2 a = from + dir * s0;
+                    Vector2 b = from + dir * s1;
+                    if (horizontal)
+                        draw.SolidRectangle(Rect.MinMaxRect(Mathf.Min(a.x, b.x), a.y - thickness * 0.5f, Mathf.Max(a.x, b.x), a.y + thickness * 0.5f));
+                    else
+                        draw.SolidRectangle(Rect.MinMaxRect(a.x - thickness * 0.5f, Mathf.Min(a.y, b.y), a.x + thickness * 0.5f, Mathf.Max(a.y, b.y)));
+                }
                 t += period;
             }
         }
