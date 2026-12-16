@@ -15,3 +15,9 @@ world-unit widths are used as-is. No artificial minimum width is applied: below 
 pixel a line naturally disappears.
 
 For reliable fill + stroke in one box, use `render.shader` or `render.urpfeature`.
+
+## Screen vs WorldXZ
+
+In `Screen` mode the rect is in screen pixels, so moving or zooming the camera does not move or
+scale the box. Use `WorldXZ` to see camera motion (the demo switches to a top-down view there).
+The demo camera pans with the middle mouse button and zooms with the scroll wheel.
