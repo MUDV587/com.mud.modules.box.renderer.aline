@@ -16,6 +16,12 @@ pixel a line naturally disappears.
 
 For reliable fill + stroke in one box, use `render.shader` or `render.urpfeature`.
 
+## Dotted
+
+`Dotted` uses dash length = line width and gap = 1.5 x line width. ALINE drops very short line
+segments, so with a thin stroke the dots may not render at all (measured: invisible at 2 px,
+visible but dash-like at 50 px). Increase `StrokeWidth` or use another backend for true dots.
+
 ## Screen vs WorldXZ
 
 In `Screen` mode the rect is in screen pixels, so moving or zooming the camera does not move or
