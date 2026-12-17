@@ -3,6 +3,8 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using MUD.Modules.SelectionBox;
+using MUD.Modules.SelectionBox.Input.Legacy;
+using MUD.Modules.SelectionBox.Render.Aline;
 
 namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
     [DisallowMultipleComponent]
@@ -27,6 +29,10 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
         [SerializeField] Camera targetCamera;
         [SerializeField] TMP_Text stats;
         [SerializeField] Row[] rows;
+        [SerializeField] SelectionBoxDriver driver;
+        [SerializeField] AlineSelectionBoxRenderer liveRenderer;
+        [SerializeField] AlineSelectionBoxRenderer[] anchoredRenderers;
+        [SerializeField] int maxAnchors = 8;
 
         [SerializeField] SelectionBoxSpace space = SelectionBoxSpace.Screen;
         [SerializeField] float x = 420f, y = 240f, w = 520f, h = 320f;
@@ -37,6 +43,7 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
         [SerializeField] int line = 0, fillOrder = -1, outlineOrder = 1;
 
         ISelectionBoxRenderer _renderer;
+        int _anchorIndex;
 
         float PosStep => space == SelectionBoxSpace.Screen ? 10f : 0.2f;
         float StrokeStep => space == SelectionBoxSpace.Screen ? 0.5f : 0.01f;
@@ -46,8 +53,19 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
         void OnEnable()
         {
             _renderer = rendererBehaviour as ISelectionBoxRenderer;
+            if (driver != null)
+            {
+                driver.SetInputSource(new LegacySelectionBoxInputSource());
+                driver.SetRenderer(liveRenderer);
+                driver.Controller.Confirmed += OnAreaConfirmed;
+            }
             foreach (var row in rows) BindRow(row);
             Apply();
+        }
+
+        void OnDisable()
+        {
+            if (driver != null) driver.Controller.Confirmed -= OnAreaConfirmed;
         }
 
         void BindRow(Row row)
@@ -76,6 +94,9 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
                 case "Preset":
                     row.options[0].onClick.AddListener(() => { ResetDefaults(); Apply(); });
                     break;
+                case "Clear":
+                    row.options[0].onClick.AddListener(ClearAnchors);
+                    break;
                 case "FillSwatch":
                     for (int i = 0; i < row.options.Length && i < Swatches.Length; i++)
                     {
@@ -103,7 +124,7 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
                 case "StrokeW": BindNumeric(row, () => strokeW, v => strokeW = Mathf.Max(0.001f, v), StrokeStep); break;
                 case "Dash": BindNumeric(row, () => dash, v => dash = Mathf.Max(0.001f, v), DashStep); break;
                 case "Gap": BindNumeric(row, () => gap, v => gap = Mathf.Max(0.001f, v), DashStep); break;
-                case "Speed": BindNumeric(row, () => speed, v => speed = Mathf.Max(0f, v), SpeedStep); break;
+                case "Speed": BindNumeric(row, () => speed, v => speed = v, SpeedStep); break;
                 case "FillOrd": BindNumeric(row, () => fillOrder, v => fillOrder = Mathf.RoundToInt(v), 1f); break;
                 case "OutOrd": BindNumeric(row, () => outlineOrder, v => outlineOrder = Mathf.RoundToInt(v), 1f); break;
             }
@@ -115,30 +136,67 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
             row.plus.onClick.AddListener(() => { set(get() + step); Apply(); });
         }
 
+        SelectionBoxStyle CurrentStyle()
+        {
+            var style = space == SelectionBoxSpace.Screen ? SelectionBoxStyle.DefaultScreen : SelectionBoxStyle.DefaultWorld;
+            style.FillEnabled = fillOn && fillColor.a > 0.001f;
+            style.FillColor = fillColor;
+            style.StrokeEnabled = strokeOn && strokeColor.a > 0.001f;
+            style.StrokeColor = strokeColor;
+            style.StrokeWidth = strokeW;
+            style.StrokeSpace = space == SelectionBoxSpace.Screen ? StrokeSpace.ScreenPixels : StrokeSpace.WorldUnits;
+            style.LineMode = (SelectionBoxLineMode)line;
+            style.DashLength = dash; style.GapLength = gap;
+            style.DashAnimated = anim; style.DashSpeed = speed;
+            style.DashDirection = 1f; style.DashTimeSource = DashTimeSource.UnscaledDeltaTime;
+            return style;
+        }
+
+        SelectionBoxLayering CurrentLayering() => SelectionBoxLayering.SplitByOrder(0, fillOrder, outlineOrder);
+
         void Apply()
         {
-            if (_renderer != null)
+            var style = CurrentStyle();
+            _renderer?.Apply(new SelectionBoxSnapshot
             {
-                var style = space == SelectionBoxSpace.Screen ? SelectionBoxStyle.DefaultScreen : SelectionBoxStyle.DefaultWorld;
-                style.FillEnabled = fillOn && fillColor.a > 0.001f;
-                style.FillColor = fillColor;
-                style.StrokeEnabled = strokeOn && strokeColor.a > 0.001f;
-                style.StrokeColor = strokeColor;
-                style.StrokeWidth = strokeW;
-                style.StrokeSpace = space == SelectionBoxSpace.Screen ? StrokeSpace.ScreenPixels : StrokeSpace.WorldUnits;
-                style.LineMode = (SelectionBoxLineMode)line;
-                style.DashLength = dash; style.GapLength = gap;
-                style.DashAnimated = anim; style.DashSpeed = speed;
-                style.DashDirection = 1f; style.DashTimeSource = DashTimeSource.UnscaledDeltaTime;
+                Rect = new SelectionBoxRectData { Space = space, Rect = new Rect(x, y, w, h), State = SelectionBoxState.Confirmed },
+                Style = style,
+                Layering = CurrentLayering(),
+            });
 
-                _renderer.Apply(new SelectionBoxSnapshot
-                {
-                    Rect = new SelectionBoxRectData { Space = space, Rect = new Rect(x, y, w, h), State = SelectionBoxState.Confirmed },
-                    Style = style,
-                    Layering = SelectionBoxLayering.SplitByOrder(0, fillOrder, outlineOrder),
-                });
+            if (driver != null)
+            {
+                driver.Controller.Space = space;
+                driver.Controller.ScreenToWorldPoint = space == SelectionBoxSpace.WorldXZ ? ScreenToWorldXZ : null;
+                driver.ApplyStyle(style);
             }
-            UpdateStats();            RefreshDashRows();
+
+            UpdateStats();
+            RefreshDashRows();
+        }
+
+        Vector2? ScreenToWorldXZ(Vector2 screen)
+            => SelectionBoxRenderMath.TryScreenToWorldXZ(targetCamera, screen, 0f, out var xz) ? xz : null;
+
+        void OnAreaConfirmed(SelectionBoxRectData rect)
+        {
+            if (anchoredRenderers == null || anchoredRenderers.Length == 0) return;
+            int count = Mathf.Clamp(maxAnchors, 0, anchoredRenderers.Length);
+            if (count == 0) return;
+            anchoredRenderers[_anchorIndex % count].Apply(new SelectionBoxSnapshot
+            {
+                Rect = rect,
+                Style = CurrentStyle(),
+                Layering = CurrentLayering(),
+            });
+            _anchorIndex++;
+        }
+
+        void ClearAnchors()
+        {
+            if (anchoredRenderers == null) return;
+            foreach (var anchor in anchoredRenderers) anchor.SetVisible(false);
+            _anchorIndex = 0;
         }
 
         void UpdateStats()
@@ -179,28 +237,13 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
             }
         }
 
-        Vector3 _savedPosition;
-        Quaternion _savedRotation;
-        bool _hasSavedView;
-
         void SetSpace(SelectionBoxSpace next)
         {
             if (space == next) return;
             if (targetCamera != null)
-            {
-                if (next == SelectionBoxSpace.WorldXZ)
-                {
-                    _savedPosition = targetCamera.transform.position;
-                    _savedRotation = targetCamera.transform.rotation;
-                    _hasSavedView = true;
-                    targetCamera.transform.SetPositionAndRotation(new Vector3(0f, 20f, 0f), Quaternion.Euler(90f, 0f, 0f));
-                }
-                else if (_hasSavedView)
-                {
-                    targetCamera.transform.SetPositionAndRotation(_savedPosition, _savedRotation);
-                    _hasSavedView = false;
-                }
-            }
+                targetCamera.transform.SetPositionAndRotation(
+                    next == SelectionBoxSpace.WorldXZ ? new Vector3(0f, 20f, 0f) : new Vector3(0f, 0f, -10f),
+                    next == SelectionBoxSpace.WorldXZ ? Quaternion.Euler(90f, 0f, 0f) : Quaternion.identity);
             space = next;
             SetDefaultRect();
             Apply();
