@@ -44,6 +44,7 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
 
         ISelectionBoxRenderer _renderer;
         int _anchorIndex;
+        SelectionBoxRectData[] _anchorRects;
 
         float PosStep => space == SelectionBoxSpace.Screen ? 10f : 0.2f;
         float StrokeStep => space == SelectionBoxSpace.Screen ? 0.5f : 0.01f;
@@ -59,6 +60,7 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
                 driver.SetRenderer(liveRenderer);
                 driver.Controller.Confirmed += OnAreaConfirmed;
             }
+            _anchorRects = new SelectionBoxRectData[anchoredRenderers?.Length ?? 0];
             foreach (var row in rows) BindRow(row);
             Apply();
         }
@@ -171,6 +173,9 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
                 driver.ApplyStyle(style);
             }
 
+            if (_anchorRects != null)
+                for (int i = 0; i < _anchorRects.Length; i++) ApplyAnchor(i);
+
             UpdateStats();
             RefreshDashRows();
         }
@@ -178,24 +183,37 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
         Vector2? ScreenToWorldXZ(Vector2 screen)
             => SelectionBoxRenderMath.TryScreenToWorldXZ(targetCamera, screen, 0f, out var xz) ? xz : null;
 
-        void OnAreaConfirmed(SelectionBoxRectData rect)
+        void ApplyAnchor(int index)
         {
-            if (anchoredRenderers == null || anchoredRenderers.Length == 0) return;
-            int count = Mathf.Clamp(maxAnchors, 0, anchoredRenderers.Length);
-            if (count == 0) return;
-            anchoredRenderers[_anchorIndex % count].Apply(new SelectionBoxSnapshot
+            var rect = _anchorRects[index];
+            if (!rect.IsVisible) { anchoredRenderers[index].SetVisible(false); return; }
+            anchoredRenderers[index].Apply(new SelectionBoxSnapshot
             {
                 Rect = rect,
                 Style = CurrentStyle(),
                 Layering = CurrentLayering(),
             });
+        }
+
+        void OnAreaConfirmed(SelectionBoxRectData rect)
+        {
+            if (anchoredRenderers == null || anchoredRenderers.Length == 0) return;
+            int count = Mathf.Clamp(maxAnchors, 0, anchoredRenderers.Length);
+            if (count == 0) return;
+            int slot = _anchorIndex % count;
+            _anchorRects[slot] = rect;
+            ApplyAnchor(slot);
             _anchorIndex++;
         }
 
         void ClearAnchors()
         {
             if (anchoredRenderers == null) return;
-            foreach (var anchor in anchoredRenderers) anchor.SetVisible(false);
+            for (int i = 0; i < anchoredRenderers.Length; i++)
+            {
+                if (_anchorRects != null) _anchorRects[i] = SelectionBoxRectData.Hidden;
+                anchoredRenderers[i].SetVisible(false);
+            }
             _anchorIndex = 0;
         }
 
