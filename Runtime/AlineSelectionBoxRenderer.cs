@@ -4,8 +4,11 @@ using UnityEngine;
 namespace MUD.Modules.SelectionBox.Render.Aline
 {
     /// <summary>
-    /// Thin ALINE adapter. Solid fill + outline; dashed stroke; no CPU mesh. Works on Screen or world XZ.
-    /// ALINE <c>Draw.ingame</c> batches; we draw in <see cref="LateUpdate"/>.
+    /// Thin ALINE adapter. Draws in <see cref="LateUpdate"/> into <c>Draw.ingame</c>.
+    /// ALINE line widths are screen pixels. Screen rects are drawn in screen-pixel space;
+    /// WorldXZ rects lie on the XZ plane at worldY plus per-layer ZOffset.
+    /// Stroke is inside the rect (edge path inset by half the stroke width); dashes run around the perimeter
+    /// in bottom-left → bottom-right → top-right → top-left order.
     /// </summary>
     [DisallowMultipleComponent]
     [AddComponentMenu("MUD/SelectionBox/ALINE Selection Box Renderer")]
@@ -19,24 +22,23 @@ namespace MUD.Modules.SelectionBox.Render.Aline
             SelectionBoxFeature.Screen | SelectionBoxFeature.WorldXZ |
             SelectionBoxFeature.Fill | SelectionBoxFeature.Stroke |
             SelectionBoxFeature.DashedStroke | SelectionBoxFeature.AnimatedDash |
-            SelectionBoxFeature.ScreenPixelStroke | SelectionBoxFeature.WorldUnitStroke | SelectionBoxFeature.Layering;
+            SelectionBoxFeature.ScreenPixelStroke | SelectionBoxFeature.WorldUnitStroke | SelectionBoxFeature.Layering |
+            SelectionBoxFeature.CornerRadius | SelectionBoxFeature.DashShape | SelectionBoxFeature.StrokeOffset;
 
         private SelectionBoxSnapshot _snapshot;
         private bool _visible;
-        private float _dashOffset;
+        private float _animOffset;
 
-        public bool IsSupported => true;
-        public bool IsVisible => _visible;
+        private bool IsCurrentlyVisible => _visible && _snapshot.IsVisible;
+
+        public bool IsSupported => targetCamera != null;
+        public bool IsVisible => IsCurrentlyVisible;
         public bool Supports(SelectionBoxFeature feature) => (Features & feature) == feature;
 
         private void Update()
         {
-            if (!_visible) return;
-            var s = _snapshot.Style;
-            if (s.LineMode == SelectionBoxLineMode.Solid || !s.DashAnimated) return;
-            float dt = s.DashTimeSource == DashTimeSource.UnscaledDeltaTime ? Time.unscaledDeltaTime
-                     : s.DashTimeSource == DashTimeSource.Manual ? 0f : Time.deltaTime;
-            _dashOffset += dt * s.DashSpeed * (s.DashDirection == 0f ? 1f : Mathf.Sign(s.DashDirection));
+            if (!IsCurrentlyVisible) return;
+            SelectionBoxRenderMath.AdvanceDash(ref _animOffset, _snapshot.Style);
         }
 
         public void ConfigureWorld(Camera worldCamera, float worldY = 0f) { targetCamera = worldCamera; this.worldY = worldY; }
@@ -47,7 +49,7 @@ namespace MUD.Modules.SelectionBox.Render.Aline
         }
 
         public void SetLayering(SelectionBoxLayering layering) => _snapshot.Layering = layering;
-        public void SetStyle(SelectionBoxStyle style) { _snapshot.Style = style; _dashOffset = style.DashOffset; }
+        public void SetStyle(SelectionBoxStyle style) => _snapshot.Style = style;
         public void SetDashAnimation(bool enabled, float speed, float direction, DashTimeSource timeSource)
         {
             var s = _snapshot.Style;
@@ -56,102 +58,222 @@ namespace MUD.Modules.SelectionBox.Render.Aline
             _snapshot.Style = s;
         }
         public void SetVisible(bool visible) => _visible = visible;
-        public void Apply(in SelectionBoxSnapshot snapshot) { _snapshot = snapshot; _visible = snapshot.IsVisible; _dashOffset = snapshot.Style.DashOffset; }
-        public void Dispose() { if (this != null) Destroy(gameObject); }
+        public void Apply(in SelectionBoxSnapshot snapshot) { _snapshot = snapshot; _visible = snapshot.IsVisible; }
+        public void Dispose() { _visible = false; }
 
         private void LateUpdate()
         {
-            if (!_visible || !_snapshot.IsVisible) return;
+            if (!IsCurrentlyVisible) return;
             var cam = targetCamera;
             if (cam == null) return;
 
             var style = _snapshot.Style;
+            var rect = _snapshot.Rect.Rect;
+            bool xz = _snapshot.Rect.Space == SelectionBoxSpace.WorldXZ;
+
             float opacity = SelectionBoxRenderMath.ResolveOpacity(style);
             Color fill = SelectionBoxRenderMath.WithOpacity(style.FillColor, opacity);
             Color stroke = SelectionBoxRenderMath.WithOpacity(style.StrokeColor, opacity);
-            float strokeWidth = Mathf.Max(0.0001f, style.StrokeWidth); // ALINE line width is world-space; see README
-            bool xz = _snapshot.Rect.Space == SelectionBoxSpace.WorldXZ;
 
-            Rect rect = GetWorldRect(cam);
-            float y = worldY + _snapshot.Layering.Outline.ZOffset;
+            float ppu = xz
+                ? SelectionBoxRenderMath.PixelsPerUnitOnXZ(cam, new Vector3(rect.center.x, worldY, rect.center.y))
+                : SelectionBoxRenderMath.PixelsPerUnitFacingCamera(cam, cam.ScreenToWorldPoint(new Vector3(rect.center.x, rect.center.y, screenDistance)), screenDistance);
 
-            // px -> world for stroke width + dash
-            float ppu = 1f;
-            Vector3 center = xz ? new Vector3(rect.center.x, y, rect.center.y) : cam.ScreenToWorldPoint(new Vector3(rect.center.x, rect.center.y, screenDistance));
-            ppu = xz ? SelectionBoxRenderMath.PixelsPerUnitOnXZ(cam, center) : SelectionBoxRenderMath.PixelsPerUnitFacingCamera(cam, center, screenDistance);
-            if (style.StrokeSpace == StrokeSpace.ScreenPixels && ppu > SelectionBoxRenderMath.MinSize)
-            { strokeWidth /= ppu; }
+            // Draw units: world units for WorldXZ, screen pixels for Screen.
+            float widthDraw = xz
+                ? SelectionBoxRenderMath.LengthFromPixels(style.StrokeWidth, style.StrokeSpace, ppu)
+                : SelectionBoxRenderMath.LengthToPixels(style.StrokeWidth, style.StrokeSpace, ppu);
+            float offsetDraw = ToDrawUnits(style.StrokeOffset, style.StrokeSpace, xz, ppu);
+            float lineWidthPx = xz ? widthDraw * ppu : widthDraw;
+            float corner = SelectionBoxRenderMath.ResolveCornerRadius(style, rect.width, rect.height);
+            float inset = widthDraw * 0.5f;
+            var edge = Rect.MinMaxRect(rect.xMin + inset, rect.yMin + inset, rect.xMax - inset, rect.yMax - inset);
+            bool strokeVisible = style.StrokeEnabled && stroke.a > 0.001f && edge.width > 0f && edge.height > 0f;
+            float pathCorner = Mathf.Max(0f, corner - inset);
 
-            // ALINE 2D draws in its own space; use `.xy` for screen/flat and `.xz` for worldXZ
-            var draw = xz ? Draw.ingame.xz : Draw.ingame.xy;
-
-            // --- fill ---
-            if (style.FillEnabled && fill.a > 0.001f)
+            if (xz)
             {
-                using (Draw.ingame.WithColor(fill))
-                    draw.SolidRectangle(new Rect(rect.xMin, rect.yMin, rect.width, rect.height));
-            }
-
-            // --- outline (native ALINE lines; ALINE line width is world-space) ---
-            if (style.StrokeEnabled && stroke.a > 0.001f)
-            {
-                using (Draw.ingame.WithLineWidth(strokeWidth))
-                using (Draw.ingame.WithColor(stroke))
+                if (style.FillEnabled && fill.a > 0.001f)
                 {
-                    var r = new Rect(rect.xMin, rect.yMin, rect.width, rect.height);
-                    if (style.LineMode == SelectionBoxLineMode.Solid)
-                    {
-                        draw.WireRectangle(r);
-                    }
-                    else
-                    {
-                        float dash = Mathf.Max(0.0001f, style.DashLength);
-                        float gap = Mathf.Max(0.0001f, style.GapLength);
-                        if (style.StrokeSpace == StrokeSpace.ScreenPixels && ppu > SelectionBoxRenderMath.MinSize) { dash /= ppu; gap /= ppu; }
-                        if (style.LineMode == SelectionBoxLineMode.Dotted) { dash = Mathf.Max(0.0001f, strokeWidth); gap = dash * 1.5f; }
-                        float scale = Mathf.Max(0.0001f, style.DashScale);
-                        dash *= scale; gap *= scale;
-                        float offset = _dashOffset + style.DashOffset;
-
-                        // draw dashed edges
-                        Vector2 a = new Vector2(r.xMin, r.yMin), b = new Vector2(r.xMin, r.yMax), c = new Vector2(r.xMax, r.yMax), d = new Vector2(r.xMax, r.yMin);
-                        DrawDashed(draw, a, b, dash, gap, offset);
-                        DrawDashed(draw, b, c, dash, gap, offset);
-                        DrawDashed(draw, c, d, dash, gap, offset);
-                        DrawDashed(draw, d, a, dash, gap, offset);
-                    }
+                    float fillY = worldY + _snapshot.Layering.Fill.ZOffset;
+                    using (Draw.ingame.WithMatrix(Matrix4x4.Translate(new Vector3(0f, fillY, 0f))))
+                    using (Draw.ingame.WithColor(fill))
+                        DrawFill(Draw.ingame.xz, rect, corner, strokeVisible, widthDraw + offsetDraw);
+                }
+                if (strokeVisible)
+                {
+                    float outlineY = worldY + _snapshot.Layering.Outline.ZOffset;
+                    using (Draw.ingame.WithMatrix(Matrix4x4.Translate(new Vector3(0f, outlineY, 0f))))
+                        DrawOutline(Draw.ingame.xz, edge, pathCorner, style, stroke, widthDraw, lineWidthPx, xz: true, ppu);
+                }
+            }
+            else
+            {
+                // Screen overlay: ALINE's InScreenSpace maps pixel coordinates onto the camera plane, exact for any lens/rotation.
+                using (Draw.ingame.InScreenSpace(cam))
+                {
+                    if (style.FillEnabled && fill.a > 0.001f)
+                        using (Draw.ingame.WithColor(fill))
+                            DrawFill(Draw.ingame.xy, rect, corner, strokeVisible, widthDraw + offsetDraw);
+                    if (strokeVisible)
+                        DrawOutline(Draw.ingame.xy, edge, pathCorner, style, stroke, widthDraw, lineWidthPx, xz: false, ppu);
                 }
             }
         }
 
-        private static void DrawDashed(Drawing.CommandBuilder2D draw, Vector2 from, Vector2 to, float dash, float gap, float offset)
+        private static void DrawFill(CommandBuilder2D draw, Rect rect, float corner, bool strokeVisible, float strokeAndOffset)
         {
-            Vector2 dir = to - from;
-            float len = dir.magnitude;
-            if (len <= 0.0001f) return;
-            dir /= len;
-            float period = dash + gap;
-            float t = -((offset % period) + period) % period;
-            while (t < len)
+            float fillInset = strokeVisible ? Mathf.Max(0f, strokeAndOffset) : 0f;
+            var r = Rect.MinMaxRect(rect.xMin + fillInset, rect.yMin + fillInset, rect.xMax - fillInset, rect.yMax - fillInset);
+            if (r.width <= 0.0001f || r.height <= 0.0001f) return;
+
+            float cr = Mathf.Clamp(corner - fillInset, 0f, 0.5f * Mathf.Min(r.width, r.height));
+            if (cr <= 0.0001f)
             {
-                float s0 = Mathf.Max(t, 0f);
-                float s1 = Mathf.Min(t + dash, len);
-                if (s1 > s0) draw.Line(from + dir * s0, from + dir * s1);
-                t += period;
+                draw.SolidRectangle(r);
+                return;
+            }
+
+            // Rounded fill: full-height band between the corner centers plus the left/right bands,
+            // then four quarter discs for the corners.
+            draw.SolidRectangle(Rect.MinMaxRect(r.xMin + cr, r.yMin, r.xMax - cr, r.yMax));
+            draw.SolidRectangle(Rect.MinMaxRect(r.xMin, r.yMin + cr, r.xMin + cr, r.yMax - cr));
+            draw.SolidRectangle(Rect.MinMaxRect(r.xMax - cr, r.yMin + cr, r.xMax, r.yMax - cr));
+            const float halfPi = Mathf.PI * 0.5f;
+            draw.SolidCircle(new Vector2(r.xMin + cr, r.yMin + cr), cr, Mathf.PI, Mathf.PI + halfPi);
+            draw.SolidCircle(new Vector2(r.xMax - cr, r.yMin + cr), cr, Mathf.PI + halfPi, Mathf.PI * 2f);
+            draw.SolidCircle(new Vector2(r.xMax - cr, r.yMax - cr), cr, 0f, halfPi);
+            draw.SolidCircle(new Vector2(r.xMin + cr, r.yMax - cr), cr, halfPi, Mathf.PI);
+        }
+
+        private void DrawOutline(CommandBuilder2D draw, Rect edge, float corner, in SelectionBoxStyle style, Color stroke,
+                                 float widthDraw, float lineWidthPx, bool xz, float ppu)
+        {
+            using (Draw.ingame.WithColor(stroke))
+            using (Draw.ingame.WithLineWidth(Mathf.Max(0.0001f, lineWidthPx)))
+            {
+                if (style.LineMode == SelectionBoxLineMode.Solid)
+                {
+                    DrawRoundedWire(draw, edge, corner);
+                    return;
+                }
+
+                float scale = Mathf.Max(0.0001f, style.DashScale);
+                float dash = style.LineMode == SelectionBoxLineMode.Dotted
+                    ? widthDraw
+                    : ToDrawUnits(style.DashLength, style.StrokeSpace, xz, ppu);
+                float gap = style.LineMode == SelectionBoxLineMode.Dotted
+                    ? widthDraw * 1.5f
+                    : ToDrawUnits(style.GapLength, style.StrokeSpace, xz, ppu);
+                dash = Mathf.Max(0.0001f, dash * scale);
+                gap = Mathf.Max(0.0001f, gap * scale);
+                float offset = ToDrawUnits(_animOffset + style.DashOffset, style.StrokeSpace, xz, ppu);
+
+                if (style.LineMode == SelectionBoxLineMode.Dotted)
+                    DrawDottedLoop(draw, edge, corner, widthDraw * 0.5f, dash, gap, offset);
+                else
+                    DrawDashedLoop(draw, edge, corner, dash, gap, offset,
+                        style.DashShape == DashShape.Rounded ? widthDraw * 0.5f : 0f);
             }
         }
 
-        private Rect GetWorldRect(Camera cam)
+        private static void DrawRoundedWire(CommandBuilder2D draw, Rect r, float corner)
         {
-            var sr = _snapshot.Rect.Rect;
-            if (_snapshot.Rect.Space == SelectionBoxSpace.WorldXZ)
-                return sr;
-            // screen -> world on the camera plane at screenDistance
-            var bl = cam.ScreenToWorldPoint(new Vector3(sr.xMin, sr.yMin, screenDistance));
-            var tr = cam.ScreenToWorldPoint(new Vector3(sr.xMax, sr.yMax, screenDistance));
-            return Rect.MinMaxRect(Mathf.Min(bl.x, tr.x), Mathf.Min(bl.y, tr.y), Mathf.Max(bl.x, tr.x), Mathf.Max(bl.y, tr.y));
+            float cr = Mathf.Clamp(corner, 0f, 0.5f * Mathf.Min(r.width, r.height));
+            if (cr <= 0.0001f)
+            {
+                draw.WireRectangle(r);
+                return;
+            }
+            draw.Line(new Vector2(r.xMin + cr, r.yMin), new Vector2(r.xMax - cr, r.yMin));
+            draw.Line(new Vector2(r.xMax, r.yMin + cr), new Vector2(r.xMax, r.yMax - cr));
+            draw.Line(new Vector2(r.xMax - cr, r.yMax), new Vector2(r.xMin + cr, r.yMax));
+            draw.Line(new Vector2(r.xMin, r.yMax - cr), new Vector2(r.xMin, r.yMin + cr));
+            const int Steps = 6;
+            DrawArc(draw, new Vector2(r.xMax - cr, r.yMin + cr), cr, -0.5f * Mathf.PI, 0f, Steps);
+            DrawArc(draw, new Vector2(r.xMax - cr, r.yMax - cr), cr, 0f, 0.5f * Mathf.PI, Steps);
+            DrawArc(draw, new Vector2(r.xMin + cr, r.yMax - cr), cr, 0.5f * Mathf.PI, Mathf.PI, Steps);
+            DrawArc(draw, new Vector2(r.xMin + cr, r.yMin + cr), cr, Mathf.PI, 1.5f * Mathf.PI, Steps);
+        }
+
+        private static void DrawArc(CommandBuilder2D draw, Vector2 center, float radius, float a0, float a1, int steps)
+        {
+            Vector2 prev = center + radius * new Vector2(Mathf.Cos(a0), Mathf.Sin(a0));
+            for (int i = 1; i <= steps; i++)
+            {
+                float a = Mathf.Lerp(a0, a1, i / (float)steps);
+                Vector2 next = center + radius * new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                draw.Line(prev, next);
+                prev = next;
+            }
+        }
+
+        private static float ToDrawUnits(float value, StrokeSpace space, bool xz, float ppu)
+            => xz
+                ? SelectionBoxRenderMath.LengthFromPixels(value, space, ppu)
+                : SelectionBoxRenderMath.LengthToPixels(value, space, ppu);
+
+        private static void DrawDashedLoop(CommandBuilder2D draw, Rect r, float corner, float dash, float gap, float offset, float capRadius)
+        {
+            float perimeter = SelectionBoxRenderMath.RoundedRectPerimeterLength(r, corner);
+            float period = dash + gap;
+            if (perimeter <= 0.0001f || dash <= 0f || period <= 0.0001f) return;
+
+            // Keep the loop bounded by scaling the pattern up instead of truncating the outline.
+            const int MaxDashes = 2048;
+            float minPeriod = perimeter / MaxDashes;
+            if (period < minPeriod)
+            {
+                dash *= minPeriod / period;
+                period = minPeriod;
+            }
+
+            float phase = offset % period;
+            if (phase < 0f) phase += period;
+
+            // Start one period before 0 so a dash crossing the start corner is split into two clips.
+            int dashes = 0;
+            for (float start = phase - period; start < perimeter && dashes < MaxDashes; start += period, dashes++)
+            {
+                float s0 = Mathf.Max(start, 0f);
+                float s1 = Mathf.Min(start + dash, perimeter);
+                if (s1 <= s0) continue;
+                DrawSpan(draw, r, corner, s0, s1);
+                if (capRadius > 0.0001f)
+                {
+                    draw.SolidCircle(SelectionBoxRenderMath.RoundedRectPerimeterPoint(r, corner, s0), capRadius);
+                    draw.SolidCircle(SelectionBoxRenderMath.RoundedRectPerimeterPoint(r, corner, s1), capRadius);
+                }
+            }
+        }
+
+        private static void DrawSpan(CommandBuilder2D draw, Rect r, float corner, float s0, float s1)
+        {
+            float len = s1 - s0;
+            if (len <= 0.0001f) return;
+            int steps = Mathf.Clamp(Mathf.CeilToInt(len), 1, 16);
+            Vector2 prev = SelectionBoxRenderMath.RoundedRectPerimeterPoint(r, corner, s0);
+            for (int i = 1; i <= steps; i++)
+            {
+                Vector2 next = SelectionBoxRenderMath.RoundedRectPerimeterPoint(r, corner, s0 + len * i / steps);
+                draw.Line(prev, next);
+                prev = next;
+            }
+        }
+
+        private static void DrawDottedLoop(CommandBuilder2D draw, Rect r, float corner, float radius, float dash, float gap, float offset)
+        {
+            float perimeter = SelectionBoxRenderMath.RoundedRectPerimeterLength(r, corner);
+            float period = dash + gap;
+            if (perimeter <= 0.0001f || period <= 0.0001f || radius <= 0f) return;
+
+            const int MaxDots = 2048;
+            period = Mathf.Max(period, perimeter / MaxDots);
+            float phase = offset % period;
+            if (phase < 0f) phase += period;
+            int dots = 0;
+            for (float s = phase; s < perimeter && dots < MaxDots; s += period, dots++)
+                draw.SolidCircle(SelectionBoxRenderMath.RoundedRectPerimeterPoint(r, corner, s), radius);
         }
     }
 }
-
-

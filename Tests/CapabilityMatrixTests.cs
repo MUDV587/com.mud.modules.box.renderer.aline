@@ -24,6 +24,9 @@ namespace MUD.Modules.SelectionBox.Render.Aline.Tests
                     SelectionBoxFeature.ScreenPixelStroke,
                     SelectionBoxFeature.WorldUnitStroke,
                     SelectionBoxFeature.Layering,
+                    SelectionBoxFeature.CornerRadius,
+                    SelectionBoxFeature.DashShape,
+                    SelectionBoxFeature.StrokeOffset,
                 };
 
                 foreach (SelectionBoxFeature f in System.Enum.GetValues(typeof(SelectionBoxFeature)))

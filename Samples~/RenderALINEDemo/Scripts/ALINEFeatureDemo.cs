@@ -36,11 +36,11 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
 
         [SerializeField] SelectionBoxSpace space = SelectionBoxSpace.Screen;
         [SerializeField] float x = 420f, y = 240f, w = 520f, h = 320f;
-        [SerializeField] float strokeW = 2f, dash = 8f, gap = 4f, speed = 24f;
+        [SerializeField] float strokeW = 2f, dash = 8f, gap = 4f, speed = 24f, cornerRadius = 0f, strokeOffset = 0f;
         [SerializeField] Color fillColor = new Color(0.27f, 0.65f, 0.35f, 0.12f);
         [SerializeField] Color strokeColor = new Color(0.16f, 0.49f, 0.23f, 1f);
         [SerializeField] bool fillOn = true, strokeOn = true, anim = false;
-        [SerializeField] int line = 0, fillOrder = -1, outlineOrder = 1;
+        [SerializeField] int line = 0, dashShape = 0, fillOrder = -1, outlineOrder = 1;
 
         ISelectionBoxRenderer _renderer;
         int _anchorIndex;
@@ -49,6 +49,8 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
         float PosStep => space == SelectionBoxSpace.Screen ? 10f : 0.2f;
         float StrokeStep => space == SelectionBoxSpace.Screen ? 0.5f : 0.01f;
         float DashStep => space == SelectionBoxSpace.Screen ? 1f : 0.05f;
+        float CornerStep => space == SelectionBoxSpace.Screen ? 1f : 0.05f;
+        float OffsetStep => space == SelectionBoxSpace.Screen ? 1f : 0.01f;
         float SpeedStep => space == SelectionBoxSpace.Screen ? 1f : 0.1f;
 
         void OnEnable()
@@ -86,56 +88,62 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
                     row.options[0].onClick.AddListener(() => { strokeOn = false; Apply(); });
                     row.options[1].onClick.AddListener(() => { strokeOn = true; Apply(); });
                     break;
-                case "Line":
+                case "Style":
                     for (int i = 0; i < row.options.Length; i++) { int v = i; row.options[i].onClick.AddListener(() => { line = v; Apply(); }); }
                     break;
-                case "Anim":
+                case "Animate":
                     row.options[0].onClick.AddListener(() => { anim = false; Apply(); });
                     row.options[1].onClick.AddListener(() => { anim = true; Apply(); });
                     break;
-                case "Preset":
+                case "Actions":
                     row.options[0].onClick.AddListener(() => { ResetDefaults(); Apply(); });
                     break;
                 case "Clear":
                     row.options[0].onClick.AddListener(ClearAnchors);
                     break;
-                case "FillSwatch":
+                case "FillColor":
                     for (int i = 0; i < row.options.Length && i < Swatches.Length; i++)
                     {
                         int v = i;
                         row.options[i].onClick.AddListener(() => { fillColor = new Color(Swatches[v].r, Swatches[v].g, Swatches[v].b, fillColor.a); Apply(); });
                     }
                     break;
-                case "StrokeSwatch":
+                case "StrokeColor":
                     for (int i = 0; i < row.options.Length && i < Swatches.Length; i++)
                     {
                         int v = i;
                         row.options[i].onClick.AddListener(() => { strokeColor = new Color(Swatches[v].r, Swatches[v].g, Swatches[v].b, strokeColor.a); Apply(); });
                     }
                     break;
-                case "FillA":
+                case "FillAlpha":
                     row.slider.onValueChanged.AddListener(v => { fillColor.a = v; Apply(); });
                     break;
-                case "StrokeA":
+                case "StrokeAlpha":
                     row.slider.onValueChanged.AddListener(v => { strokeColor.a = v; Apply(); });
                     break;
-                case "X": BindNumeric(row, () => x, v => x = v, PosStep); break;
-                case "Y": BindNumeric(row, () => y, v => y = v, PosStep); break;
-                case "W": BindNumeric(row, () => w, v => w = Mathf.Max(1f, v), PosStep); break;
-                case "H": BindNumeric(row, () => h, v => h = Mathf.Max(1f, v), PosStep); break;
-                case "StrokeW": BindNumeric(row, () => strokeW, v => strokeW = Mathf.Max(0.001f, v), StrokeStep); break;
-                case "Dash": BindNumeric(row, () => dash, v => dash = Mathf.Max(0.001f, v), DashStep); break;
-                case "Gap": BindNumeric(row, () => gap, v => gap = Mathf.Max(0.001f, v), DashStep); break;
-                case "Speed": BindNumeric(row, () => speed, v => speed = v, SpeedStep); break;
-                case "FillOrd": BindNumeric(row, () => fillOrder, v => fillOrder = Mathf.RoundToInt(v), 1f); break;
-                case "OutOrd": BindNumeric(row, () => outlineOrder, v => outlineOrder = Mathf.RoundToInt(v), 1f); break;
+                case "X": BindNumeric(row, () => x, v => x = v, () => PosStep); break;
+                case "Y": BindNumeric(row, () => y, v => y = v, () => PosStep); break;
+                case "Width": BindNumeric(row, () => w, v => w = Mathf.Max(1f, v), () => PosStep); break;
+                case "Height": BindNumeric(row, () => h, v => h = Mathf.Max(1f, v), () => PosStep); break;
+                case "StrokeWidth": BindNumeric(row, () => strokeW, v => strokeW = Mathf.Max(0.001f, v), () => StrokeStep); break;
+                case "Radius": BindNumeric(row, () => cornerRadius, v => cornerRadius = Mathf.Max(0f, v), () => CornerStep); break;
+                case "Offset": BindNumeric(row, () => strokeOffset, v => strokeOffset = v, () => OffsetStep); break;
+                case "Caps":
+                    row.options[0].onClick.AddListener(() => { dashShape = 0; Apply(); });
+                    row.options[1].onClick.AddListener(() => { dashShape = 1; Apply(); });
+                    break;
+                case "Dash": BindNumeric(row, () => dash, v => dash = Mathf.Max(0.001f, v), () => DashStep); break;
+                case "Gap": BindNumeric(row, () => gap, v => gap = Mathf.Max(0.001f, v), () => DashStep); break;
+                case "Speed": BindNumeric(row, () => speed, v => speed = v, () => SpeedStep); break;
+                case "FillOrder": BindNumeric(row, () => fillOrder, v => fillOrder = Mathf.RoundToInt(v), () => 1f); break;
+                case "OutlineOrder": BindNumeric(row, () => outlineOrder, v => outlineOrder = Mathf.RoundToInt(v), () => 1f); break;
             }
         }
 
-        void BindNumeric(Row row, Func<float> get, Action<float> set, float step)
+        void BindNumeric(Row row, Func<float> get, Action<float> set, Func<float> step)
         {
-            row.minus.onClick.AddListener(() => { set(get() - step); Apply(); });
-            row.plus.onClick.AddListener(() => { set(get() + step); Apply(); });
+            row.minus.onClick.AddListener(() => { set(get() - step()); Apply(); });
+            row.plus.onClick.AddListener(() => { set(get() + step()); Apply(); });
         }
 
         SelectionBoxStyle CurrentStyle()
@@ -151,6 +159,9 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
             style.DashLength = dash; style.GapLength = gap;
             style.DashAnimated = anim; style.DashSpeed = speed;
             style.DashDirection = 1f; style.DashTimeSource = DashTimeSource.UnscaledDeltaTime;
+            style.CornerRadius = cornerRadius;
+            style.StrokeOffset = strokeOffset;
+            style.DashShape = (DashShape)dashShape;
             return style;
         }
 
@@ -228,22 +239,23 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
                     row.value.text = row.key switch
                     {
                         "X" => x.ToString("0.###"), "Y" => y.ToString("0.###"),
-                        "W" => w.ToString("0.###"), "H" => h.ToString("0.###"),
-                        "StrokeW" => strokeW.ToString("0.###"), "Dash" => dash.ToString("0.###"),
+                        "Width" => w.ToString("0.###"), "Height" => h.ToString("0.###"),
+                        "StrokeWidth" => strokeW.ToString("0.###"), "Dash" => dash.ToString("0.###"),
                         "Gap" => gap.ToString("0.###"), "Speed" => speed.ToString("0.###"),
-                        "FillOrd" => fillOrder.ToString(), "OutOrd" => outlineOrder.ToString(),
+                        "Radius" => cornerRadius.ToString("0.###"), "Offset" => strokeOffset.ToString("0.###"),
+                        "FillOrder" => fillOrder.ToString(), "OutlineOrder" => outlineOrder.ToString(),
                         _ => row.value.text,
                     };
                 if (row.slider != null)
-                    row.slider.SetValueWithoutNotify(row.key == "FillA" ? fillColor.a : row.key == "StrokeA" ? strokeColor.a : row.slider.value);
+                    row.slider.SetValueWithoutNotify(row.key == "FillAlpha" ? fillColor.a : row.key == "StrokeAlpha" ? strokeColor.a : row.slider.value);
 
                 if (row.options == null || row.options.Length == 0) continue;
-                if (row.key is "Space" or "Fill" or "Stroke" or "Line" or "Anim")
+                if (row.key is "Space" or "Fill" or "Stroke" or "Style" or "Animate" or "Caps")
                 {
                     int active = row.key switch
                     {
                         "Space" => (int)space, "Fill" => fillOn ? 1 : 0, "Stroke" => strokeOn ? 1 : 0,
-                        "Line" => line, _ => anim ? 1 : 0,
+                        "Style" => line, "Caps" => dashShape, _ => anim ? 1 : 0,
                     };
                     for (int i = 0; i < row.options.Length; i++)
                     {
@@ -272,7 +284,7 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
             bool dashed = line != 0;
             foreach (var row in rows)
             {
-                if (row.key is not ("Dash" or "Gap" or "Anim" or "Speed" or "DashShape")) continue;
+                if (row.key is not ("Dash" or "Gap" or "Animate" or "Speed" or "Caps")) continue;
                 if (row.minus != null) row.minus.interactable = dashed;
                 if (row.plus != null) row.plus.interactable = dashed;
                 if (row.slider != null) row.slider.interactable = dashed;
@@ -285,12 +297,13 @@ namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
             if (space == SelectionBoxSpace.Screen)
             { x = 420; y = 240; w = 520; h = 320; if (strokeW < 0.5f) strokeW = 2f; if (dash < 1f) dash = 8f; if (gap < 1f) gap = 4f; if (speed < 5f) speed = 24f; }
             else
-            { x = -2f; y = -1.5f; w = 4f; h = 3f; if (strokeW > 1f) strokeW = 0.05f; if (dash > 2f) dash = 0.3f; if (gap > 2f) gap = 0.15f; if (speed > 5f) speed = 0.8f; }
+            { x = -2f; y = -1.5f; w = 4f; h = 3f; if (strokeW > 1f) strokeW = 0.05f; if (dash > 2f) dash = 0.3f; if (gap > 2f) gap = 0.15f; if (speed > 5f) speed = 0.8f; if (cornerRadius > 2f) cornerRadius = 0.5f; }
         }
 
         void ResetDefaults()
         {
             space = SelectionBoxSpace.Screen; fillOn = true; strokeOn = true; line = 0; anim = false; fillOrder = -1; outlineOrder = 1;
+            cornerRadius = 0f; strokeOffset = 0f; dashShape = 0;
             fillColor = new Color(0.27f, 0.65f, 0.35f, 0.12f); strokeColor = new Color(0.16f, 0.49f, 0.23f, 1f);
             SetDefaultRect();
         }
