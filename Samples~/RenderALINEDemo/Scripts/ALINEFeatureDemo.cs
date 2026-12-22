@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using MUD.Modules.SelectionBox;
 using MUD.Modules.SelectionBox.Input.Legacy;
-using MUD.Modules.SelectionBox.Render.Aline;
+using MUD.Modules.SelectionBox.Renderer.Aline;
 
 namespace MUD.Modules.SelectionBox.Samples.RenderALINE {
     [DisallowMultipleComponent]

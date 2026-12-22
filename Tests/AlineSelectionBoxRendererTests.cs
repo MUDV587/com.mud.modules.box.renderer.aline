@@ -1,7 +1,7 @@
 using NUnit.Framework;
 using UnityEngine;
 
-namespace MUD.Modules.SelectionBox.Render.Aline.Tests
+namespace MUD.Modules.SelectionBox.Renderer.Aline.Tests
 {
     public sealed class AlineSelectionBoxRendererTests
     {

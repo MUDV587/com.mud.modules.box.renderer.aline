@@ -1,7 +1,7 @@
 {
-  "name": "com.mud.modules.selectionbox.render.aline",
+  "name": "com.mud.modules.selectionbox.renderer.aline",
   "version": "0.1.0",
-  "displayName": "MUD.Modules.SelectionBox.Render.ALINE",
+  "displayName": "MUD.Modules.SelectionBox.Renderer.ALINE",
   "description": "ALINE-based SelectionBox renderer for debug/runtime overlay drawing.",
   "unity": "2022.3",
   "license": "MIT",
@@ -12,8 +12,8 @@
   "author": { "name": "MUD", "email": "1071458987@qq.com", "url": "https://github.com/MUDV587" },
   "samples": [
     {
-      "displayName": "MUD.Modules.SelectionBox.Render.ALINE Demo",
-      "description": "Feature demo for MUD.Modules.SelectionBox.Render.ALINE. Use with SelectionBox core driver/input/renderer setup.",
+      "displayName": "MUD.Modules.SelectionBox.Renderer.ALINE Demo",
+      "description": "Feature demo for MUD.Modules.SelectionBox.Renderer.ALINE. Use with SelectionBox core driver/input/renderer setup.",
       "path": "Samples~/RenderALINEDemo"
     }
   ]

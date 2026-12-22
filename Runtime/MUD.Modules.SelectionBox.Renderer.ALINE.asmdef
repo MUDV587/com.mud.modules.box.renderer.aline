@@ -1,6 +1,6 @@
 {
-  "name": "MUD.Modules.SelectionBox.Render.ALINE",
-  "rootNamespace": "MUD.Modules.SelectionBox.Render.Aline",
+  "name": "MUD.Modules.SelectionBox.Renderer.ALINE",
+  "rootNamespace": "MUD.Modules.SelectionBox.Renderer.Aline",
   "references": [
     "MUD.Modules.SelectionBox.Core",
     "ALINE",

@@ -1,4 +1,4 @@
-# MUD.Modules.SelectionBox.Render.ALINE
+# MUD.Modules.SelectionBox.Renderer.ALINE
 
 Thin ALINE adapter for `SelectionBoxSnapshot`. Draws in `LateUpdate` into `Draw.ingame`.
 

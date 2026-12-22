@@ -1,7 +1,7 @@
 using Drawing;
 using UnityEngine;
 
-namespace MUD.Modules.SelectionBox.Render.Aline
+namespace MUD.Modules.SelectionBox.Renderer.Aline
 {
     /// <summary>
     /// Thin ALINE adapter. Draws in <see cref="LateUpdate"/> into <c>Draw.ingame</c>.
