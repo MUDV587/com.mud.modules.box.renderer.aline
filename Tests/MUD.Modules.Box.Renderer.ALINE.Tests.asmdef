@@ -1,9 +1,9 @@
 {
-    "name": "MUD.Modules.SelectionBox.Renderer.ALINE.Tests",
-    "rootNamespace": "MUD.Modules.SelectionBox.Renderer.Aline.Tests",
+    "name": "MUD.Modules.Box.Renderer.ALINE.Tests",
+    "rootNamespace": "MUD.Modules.Box.Renderer.Aline.Tests",
     "references": [
-        "MUD.Modules.SelectionBox.Renderer.ALINE",
-        "MUD.Modules.SelectionBox.Core",
+        "MUD.Modules.Box.Renderer.ALINE",
+        "MUD.Modules.Box.Core",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

@@ -1,8 +1,8 @@
 using NUnit.Framework;
 using UnityEngine;
-using MUD.Modules.SelectionBox;
+using MUD.Modules.Box;
 
-namespace MUD.Modules.SelectionBox.Renderer.Aline.Tests
+namespace MUD.Modules.Box.Renderer.Aline.Tests
 {
     public sealed class CapabilityMatrixTests
     {
@@ -15,28 +15,28 @@ namespace MUD.Modules.SelectionBox.Renderer.Aline.Tests
             {
                 var expected = new[]
                 {
-                    SelectionBoxFeature.Screen,
-                    SelectionBoxFeature.WorldXZ,
-                    SelectionBoxFeature.Fill,
-                    SelectionBoxFeature.Stroke,
-                    SelectionBoxFeature.DashedStroke,
-                    SelectionBoxFeature.AnimatedDash,
-                    SelectionBoxFeature.ScreenPixelStroke,
-                    SelectionBoxFeature.WorldUnitStroke,
-                    SelectionBoxFeature.Layering,
-                    SelectionBoxFeature.CornerRadius,
-                    SelectionBoxFeature.DashShape,
-                    SelectionBoxFeature.StrokeOffset,
+                    BoxFeature.Screen,
+                    BoxFeature.WorldXZ,
+                    BoxFeature.Fill,
+                    BoxFeature.Stroke,
+                    BoxFeature.DashedStroke,
+                    BoxFeature.AnimatedDash,
+                    BoxFeature.ScreenPixelStroke,
+                    BoxFeature.WorldUnitStroke,
+                    BoxFeature.Layering,
+                    BoxFeature.CornerRadius,
+                    BoxFeature.DashShape,
+                    BoxFeature.StrokeOffset,
                 };
 
-                foreach (SelectionBoxFeature f in System.Enum.GetValues(typeof(SelectionBoxFeature)))
+                foreach (BoxFeature f in System.Enum.GetValues(typeof(BoxFeature)))
                 {
-                    if (f == SelectionBoxFeature.None) continue;
+                    if (f == BoxFeature.None) continue;
                     bool want = System.Array.IndexOf(expected, f) >= 0;
                     Assert.AreEqual(want, r.Supports(f), f.ToString());
                 }
 
-                Assert.IsTrue(r.Supports(SelectionBoxFeature.Screen | SelectionBoxFeature.Stroke));
+                Assert.IsTrue(r.Supports(BoxFeature.Screen | BoxFeature.Stroke));
             }
             finally { Object.DestroyImmediate(go); }
         }

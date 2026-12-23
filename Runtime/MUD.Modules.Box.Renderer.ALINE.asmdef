@@ -1,8 +1,8 @@
 {
-  "name": "MUD.Modules.SelectionBox.Renderer.ALINE",
-  "rootNamespace": "MUD.Modules.SelectionBox.Renderer.Aline",
+  "name": "MUD.Modules.Box.Renderer.ALINE",
+  "rootNamespace": "MUD.Modules.Box.Renderer.Aline",
   "references": [
-    "MUD.Modules.SelectionBox.Core",
+    "MUD.Modules.Box.Core",
     "ALINE",
     "Unity.Mathematics"
   ],

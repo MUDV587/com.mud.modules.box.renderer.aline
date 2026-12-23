@@ -1,6 +1,6 @@
-# MUD.Modules.SelectionBox.Renderer.ALINE
+# MUD.Modules.Box.Renderer.ALINE
 
-Thin ALINE adapter for `SelectionBoxSnapshot`. Draws in `LateUpdate` into `Draw.ingame`.
+Thin ALINE adapter for `BoxSnapshot`. Draws in `LateUpdate` into `Draw.ingame`.
 
 ![Demo](Documentation~/screenshot.png)
 
@@ -9,7 +9,7 @@ Thin ALINE adapter for `SelectionBoxSnapshot`. Draws in `LateUpdate` into `Draw.
 | Feature | Supported | Notes |
 |---|---|---|
 | `Screen` | Yes | Drawn in screen-pixel space via `Draw.ingame.InScreenSpace(camera)`; exact for orthographic, perspective and rotated cameras. |
-| `WorldXZ` | Yes | Drawn flat on the XZ plane at `worldY + ZOffset`; fill and outline use their own `SelectionBoxLayering` ZOffset. |
+| `WorldXZ` | Yes | Drawn flat on the XZ plane at `worldY + ZOffset`; fill and outline use their own `BoxLayering` ZOffset. |
 | `Fill` | Yes | Full rect. |
 | `Stroke` | Yes | Inside stroke: outline path is inset by half the stroke width, so the stroke stays inside the rect bounds. |
 | `ScreenPixelStroke` / `WorldUnitStroke` | Yes | ALINE line widths are **screen pixels**. `ScreenPixels` widths are passed as-is; `WorldUnits` widths are multiplied by pixels-per-unit. |

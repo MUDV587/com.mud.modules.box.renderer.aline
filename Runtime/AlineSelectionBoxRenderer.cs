@@ -1,7 +1,7 @@
 using Drawing;
 using UnityEngine;
 
-namespace MUD.Modules.SelectionBox.Renderer.Aline
+namespace MUD.Modules.Box.Renderer.Aline
 {
     /// <summary>
     /// Thin ALINE adapter. Draws in <see cref="LateUpdate"/> into <c>Draw.ingame</c>.
@@ -12,20 +12,20 @@ namespace MUD.Modules.SelectionBox.Renderer.Aline
     /// </summary>
     [DisallowMultipleComponent]
     [AddComponentMenu("MUD/SelectionBox/ALINE Selection Box Renderer")]
-    public sealed class AlineSelectionBoxRenderer : MonoBehaviour, ISelectionBoxRenderer, IWorldRectCapable, IScreenOverlayCapable, ISpriteLayeredCapable, IStyleCapable, IDashAnimatedCapable
+    public sealed class AlineSelectionBoxRenderer : MonoBehaviour, IBoxRenderer, IWorldRectCapable, IScreenOverlayCapable, ISpriteLayeredCapable, IStyleCapable, IDashAnimatedCapable
     {
         [SerializeField] private Camera targetCamera;
         [SerializeField] private float worldY = 0f;
         [SerializeField] private float screenDistance = 10f;
 
-        private const SelectionBoxFeature Features =
-            SelectionBoxFeature.Screen | SelectionBoxFeature.WorldXZ |
-            SelectionBoxFeature.Fill | SelectionBoxFeature.Stroke |
-            SelectionBoxFeature.DashedStroke | SelectionBoxFeature.AnimatedDash |
-            SelectionBoxFeature.ScreenPixelStroke | SelectionBoxFeature.WorldUnitStroke | SelectionBoxFeature.Layering |
-            SelectionBoxFeature.CornerRadius | SelectionBoxFeature.DashShape | SelectionBoxFeature.StrokeOffset;
+        private const BoxFeature Features =
+            BoxFeature.Screen | BoxFeature.WorldXZ |
+            BoxFeature.Fill | BoxFeature.Stroke |
+            BoxFeature.DashedStroke | BoxFeature.AnimatedDash |
+            BoxFeature.ScreenPixelStroke | BoxFeature.WorldUnitStroke | BoxFeature.Layering |
+            BoxFeature.CornerRadius | BoxFeature.DashShape | BoxFeature.StrokeOffset;
 
-        private SelectionBoxSnapshot _snapshot;
+        private BoxSnapshot _snapshot;
         private bool _visible;
         private float _animOffset;
 
@@ -33,12 +33,12 @@ namespace MUD.Modules.SelectionBox.Renderer.Aline
 
         public bool IsSupported => targetCamera != null;
         public bool IsVisible => IsCurrentlyVisible;
-        public bool Supports(SelectionBoxFeature feature) => (Features & feature) == feature;
+        public bool Supports(BoxFeature feature) => (Features & feature) == feature;
 
         private void Update()
         {
             if (!IsCurrentlyVisible) return;
-            SelectionBoxRenderMath.AdvanceDash(ref _animOffset, _snapshot.Style);
+            BoxRenderMath.AdvanceDash(ref _animOffset, _snapshot.Style);
         }
 
         public void ConfigureWorld(Camera worldCamera, float worldY = 0f) { targetCamera = worldCamera; this.worldY = worldY; }
@@ -48,8 +48,8 @@ namespace MUD.Modules.SelectionBox.Renderer.Aline
             { targetCamera = canvas.worldCamera; }
         }
 
-        public void SetLayering(SelectionBoxLayering layering) => _snapshot.Layering = layering;
-        public void SetStyle(SelectionBoxStyle style) => _snapshot.Style = style;
+        public void SetLayering(BoxLayering layering) => _snapshot.Layering = layering;
+        public void SetStyle(BoxStyle style) => _snapshot.Style = style;
         public void SetDashAnimation(bool enabled, float speed, float direction, DashTimeSource timeSource)
         {
             var s = _snapshot.Style;
@@ -58,7 +58,7 @@ namespace MUD.Modules.SelectionBox.Renderer.Aline
             _snapshot.Style = s;
         }
         public void SetVisible(bool visible) => _visible = visible;
-        public void Apply(in SelectionBoxSnapshot snapshot) { _snapshot = snapshot; _visible = snapshot.IsVisible; }
+        public void Apply(in BoxSnapshot snapshot) { _snapshot = snapshot; _visible = snapshot.IsVisible; }
         public void Dispose() { _visible = false; }
 
         private void LateUpdate()
@@ -69,23 +69,23 @@ namespace MUD.Modules.SelectionBox.Renderer.Aline
 
             var style = _snapshot.Style;
             var rect = _snapshot.Rect.Rect;
-            bool xz = _snapshot.Rect.Space == SelectionBoxSpace.WorldXZ;
+            bool xz = _snapshot.Rect.Space == BoxSpace.WorldXZ;
 
-            float opacity = SelectionBoxRenderMath.ResolveOpacity(style);
-            Color fill = SelectionBoxRenderMath.WithOpacity(style.FillColor, opacity);
-            Color stroke = SelectionBoxRenderMath.WithOpacity(style.StrokeColor, opacity);
+            float opacity = BoxRenderMath.ResolveOpacity(style);
+            Color fill = BoxRenderMath.WithOpacity(style.FillColor, opacity);
+            Color stroke = BoxRenderMath.WithOpacity(style.StrokeColor, opacity);
 
             float ppu = xz
-                ? SelectionBoxRenderMath.PixelsPerUnitOnXZ(cam, new Vector3(rect.center.x, worldY, rect.center.y))
-                : SelectionBoxRenderMath.PixelsPerUnitFacingCamera(cam, cam.ScreenToWorldPoint(new Vector3(rect.center.x, rect.center.y, screenDistance)), screenDistance);
+                ? BoxRenderMath.PixelsPerUnitOnXZ(cam, new Vector3(rect.center.x, worldY, rect.center.y))
+                : BoxRenderMath.PixelsPerUnitFacingCamera(cam, cam.ScreenToWorldPoint(new Vector3(rect.center.x, rect.center.y, screenDistance)), screenDistance);
 
             // Draw units: world units for WorldXZ, screen pixels for Screen.
             float widthDraw = xz
-                ? SelectionBoxRenderMath.LengthFromPixels(style.StrokeWidth, style.StrokeSpace, ppu)
-                : SelectionBoxRenderMath.LengthToPixels(style.StrokeWidth, style.StrokeSpace, ppu);
+                ? BoxRenderMath.LengthFromPixels(style.StrokeWidth, style.StrokeSpace, ppu)
+                : BoxRenderMath.LengthToPixels(style.StrokeWidth, style.StrokeSpace, ppu);
             float offsetDraw = ToDrawUnits(style.StrokeOffset, style.StrokeSpace, xz, ppu);
             float lineWidthPx = xz ? widthDraw * ppu : widthDraw;
-            float corner = SelectionBoxRenderMath.ResolveCornerRadius(style, rect.width, rect.height);
+            float corner = BoxRenderMath.ResolveCornerRadius(style, rect.width, rect.height);
             float inset = widthDraw * 0.5f;
             var edge = Rect.MinMaxRect(rect.xMin + inset, rect.yMin + inset, rect.xMax - inset, rect.yMax - inset);
             bool strokeVisible = style.StrokeEnabled && stroke.a > 0.001f && edge.width > 0f && edge.height > 0f;
@@ -146,30 +146,30 @@ namespace MUD.Modules.SelectionBox.Renderer.Aline
             draw.SolidCircle(new Vector2(r.xMin + cr, r.yMax - cr), cr, halfPi, Mathf.PI);
         }
 
-        private void DrawOutline(CommandBuilder2D draw, Rect edge, float corner, in SelectionBoxStyle style, Color stroke,
+        private void DrawOutline(CommandBuilder2D draw, Rect edge, float corner, in BoxStyle style, Color stroke,
                                  float widthDraw, float lineWidthPx, bool xz, float ppu)
         {
             using (Draw.ingame.WithColor(stroke))
             using (Draw.ingame.WithLineWidth(Mathf.Max(0.0001f, lineWidthPx)))
             {
-                if (style.LineMode == SelectionBoxLineMode.Solid)
+                if (style.LineMode == BoxLineMode.Solid)
                 {
                     DrawRoundedWire(draw, edge, corner);
                     return;
                 }
 
                 float scale = Mathf.Max(0.0001f, style.DashScale);
-                float dash = style.LineMode == SelectionBoxLineMode.Dotted
+                float dash = style.LineMode == BoxLineMode.Dotted
                     ? widthDraw
                     : ToDrawUnits(style.DashLength, style.StrokeSpace, xz, ppu);
-                float gap = style.LineMode == SelectionBoxLineMode.Dotted
+                float gap = style.LineMode == BoxLineMode.Dotted
                     ? widthDraw * 1.5f
                     : ToDrawUnits(style.GapLength, style.StrokeSpace, xz, ppu);
                 dash = Mathf.Max(0.0001f, dash * scale);
                 gap = Mathf.Max(0.0001f, gap * scale);
                 float offset = ToDrawUnits(_animOffset + style.DashOffset, style.StrokeSpace, xz, ppu);
 
-                if (style.LineMode == SelectionBoxLineMode.Dotted)
+                if (style.LineMode == BoxLineMode.Dotted)
                     DrawDottedLoop(draw, edge, corner, widthDraw * 0.5f, dash, gap, offset);
                 else
                     DrawDashedLoop(draw, edge, corner, dash, gap, offset,
@@ -210,12 +210,12 @@ namespace MUD.Modules.SelectionBox.Renderer.Aline
 
         private static float ToDrawUnits(float value, StrokeSpace space, bool xz, float ppu)
             => xz
-                ? SelectionBoxRenderMath.LengthFromPixels(value, space, ppu)
-                : SelectionBoxRenderMath.LengthToPixels(value, space, ppu);
+                ? BoxRenderMath.LengthFromPixels(value, space, ppu)
+                : BoxRenderMath.LengthToPixels(value, space, ppu);
 
         private static void DrawDashedLoop(CommandBuilder2D draw, Rect r, float corner, float dash, float gap, float offset, float capRadius)
         {
-            float perimeter = SelectionBoxRenderMath.RoundedRectPerimeterLength(r, corner);
+            float perimeter = BoxRenderMath.RoundedRectPerimeterLength(r, corner);
             float period = dash + gap;
             if (perimeter <= 0.0001f || dash <= 0f || period <= 0.0001f) return;
 
@@ -241,8 +241,8 @@ namespace MUD.Modules.SelectionBox.Renderer.Aline
                 DrawSpan(draw, r, corner, s0, s1);
                 if (capRadius > 0.0001f)
                 {
-                    draw.SolidCircle(SelectionBoxRenderMath.RoundedRectPerimeterPoint(r, corner, s0), capRadius);
-                    draw.SolidCircle(SelectionBoxRenderMath.RoundedRectPerimeterPoint(r, corner, s1), capRadius);
+                    draw.SolidCircle(BoxRenderMath.RoundedRectPerimeterPoint(r, corner, s0), capRadius);
+                    draw.SolidCircle(BoxRenderMath.RoundedRectPerimeterPoint(r, corner, s1), capRadius);
                 }
             }
         }
@@ -252,10 +252,10 @@ namespace MUD.Modules.SelectionBox.Renderer.Aline
             float len = s1 - s0;
             if (len <= 0.0001f) return;
             int steps = Mathf.Clamp(Mathf.CeilToInt(len), 1, 16);
-            Vector2 prev = SelectionBoxRenderMath.RoundedRectPerimeterPoint(r, corner, s0);
+            Vector2 prev = BoxRenderMath.RoundedRectPerimeterPoint(r, corner, s0);
             for (int i = 1; i <= steps; i++)
             {
-                Vector2 next = SelectionBoxRenderMath.RoundedRectPerimeterPoint(r, corner, s0 + len * i / steps);
+                Vector2 next = BoxRenderMath.RoundedRectPerimeterPoint(r, corner, s0 + len * i / steps);
                 draw.Line(prev, next);
                 prev = next;
             }
@@ -263,7 +263,7 @@ namespace MUD.Modules.SelectionBox.Renderer.Aline
 
         private static void DrawDottedLoop(CommandBuilder2D draw, Rect r, float corner, float radius, float dash, float gap, float offset)
         {
-            float perimeter = SelectionBoxRenderMath.RoundedRectPerimeterLength(r, corner);
+            float perimeter = BoxRenderMath.RoundedRectPerimeterLength(r, corner);
             float period = dash + gap;
             if (perimeter <= 0.0001f || period <= 0.0001f || radius <= 0f) return;
 
@@ -273,7 +273,7 @@ namespace MUD.Modules.SelectionBox.Renderer.Aline
             if (phase < 0f) phase += period;
             int dots = 0;
             for (float s = phase; s < perimeter && dots < MaxDots; s += period, dots++)
-                draw.SolidCircle(SelectionBoxRenderMath.RoundedRectPerimeterPoint(r, corner, s), radius);
+                draw.SolidCircle(BoxRenderMath.RoundedRectPerimeterPoint(r, corner, s), radius);
         }
     }
 }

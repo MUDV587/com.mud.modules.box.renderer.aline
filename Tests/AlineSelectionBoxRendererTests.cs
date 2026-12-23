@@ -1,19 +1,19 @@
 using NUnit.Framework;
 using UnityEngine;
 
-namespace MUD.Modules.SelectionBox.Renderer.Aline.Tests
+namespace MUD.Modules.Box.Renderer.Aline.Tests
 {
     public sealed class AlineSelectionBoxRendererTests
     {
-        private static SelectionBoxSnapshot Snapshot(bool visible)
+        private static BoxSnapshot Snapshot(bool visible)
         {
-            return new SelectionBoxSnapshot
+            return new BoxSnapshot
             {
                 Rect = visible
-                    ? new SelectionBoxRectData { State = SelectionBoxState.Dragging, Space = SelectionBoxSpace.Screen, Rect = new Rect(0f, 0f, 10f, 10f) }
-                    : SelectionBoxRectData.Hidden,
-                Style = SelectionBoxStyle.DefaultScreen,
-                Layering = SelectionBoxLayering.Default,
+                    ? new BoxRectData { State = BoxState.Dragging, Space = BoxSpace.Screen, Rect = new Rect(0f, 0f, 10f, 10f) }
+                    : BoxRectData.Hidden,
+                Style = BoxStyle.DefaultScreen,
+                Layering = BoxLayering.Default,
             };
         }
 
