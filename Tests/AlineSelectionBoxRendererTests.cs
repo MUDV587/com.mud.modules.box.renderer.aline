@@ -24,6 +24,10 @@ namespace MUD.Modules.Box.Renderer.Aline.Tests
             var camGo = new GameObject("AlineSelectionBoxRendererTestCamera");
             var r = go.AddComponent<AlineSelectionBoxRenderer>();
             var cam = camGo.AddComponent<Camera>();
+            // The renderer falls back to Camera.main when targetCamera is unset; make sure an
+            // ambient MainCamera in the test scene cannot satisfy IsSupported.
+            var ambientMain = Camera.main;
+            if (ambientMain != null) ambientMain.enabled = false;
             try
             {
                 Assert.IsFalse(r.IsSupported);
@@ -34,6 +38,7 @@ namespace MUD.Modules.Box.Renderer.Aline.Tests
             }
             finally
             {
+                if (ambientMain != null) ambientMain.enabled = true;
                 Object.DestroyImmediate(go);
                 Object.DestroyImmediate(camGo);
             }

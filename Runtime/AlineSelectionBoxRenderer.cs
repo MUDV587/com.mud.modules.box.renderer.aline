@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Drawing;
 using UnityEngine;
 
@@ -31,9 +32,15 @@ namespace MUD.Modules.Box.Renderer.Aline
 
         private bool IsCurrentlyVisible => _visible && _snapshot.IsVisible;
 
-        public bool IsSupported => targetCamera != null;
+        public bool IsSupported => ResolveCamera() != null;
         public bool IsVisible => IsCurrentlyVisible;
         public bool Supports(BoxFeature feature) => (Features & feature) == feature;
+
+        private Camera ResolveCamera()
+        {
+            if (targetCamera == null) targetCamera = Camera.main;
+            return targetCamera;
+        }
 
         private void Update()
         {
@@ -64,7 +71,7 @@ namespace MUD.Modules.Box.Renderer.Aline
         private void LateUpdate()
         {
             if (!IsCurrentlyVisible) return;
-            var cam = targetCamera;
+            var cam = ResolveCamera();
             if (cam == null) return;
 
             var style = _snapshot.Style;
@@ -88,7 +95,8 @@ namespace MUD.Modules.Box.Renderer.Aline
             float corner = BoxRenderMath.ResolveCornerRadius(style, rect.width, rect.height);
             float inset = widthDraw * 0.5f;
             var edge = Rect.MinMaxRect(rect.xMin + inset, rect.yMin + inset, rect.xMax - inset, rect.yMax - inset);
-            bool strokeVisible = style.StrokeEnabled && stroke.a > 0.001f && edge.width > 0f && edge.height > 0f;
+            bool strokeVisible = style.StrokeEnabled && stroke.a > 0.001f && widthDraw > 0.0001f
+                && edge.width > 0f && edge.height > 0f;
             float pathCorner = Mathf.Max(0f, corner - inset);
 
             if (xz)
@@ -182,29 +190,49 @@ namespace MUD.Modules.Box.Renderer.Aline
             float cr = Mathf.Clamp(corner, 0f, 0.5f * Mathf.Min(r.width, r.height));
             if (cr <= 0.0001f)
             {
-                draw.WireRectangle(r);
+                // Start/end at top edge midpoint so the closure is on a straight edge, not a corner.
+                var midTop = new Vector2((r.xMin + r.xMax) * 0.5f, r.yMax);
+                draw.Polyline(new Vector2[]
+                {
+                    midTop,
+                    new Vector2(r.xMax, r.yMax),
+                    new Vector2(r.xMax, r.yMin),
+                    new Vector2(r.xMin, r.yMin),
+                    new Vector2(r.xMin, r.yMax),
+                }, cycle: true);
                 return;
             }
-            draw.Line(new Vector2(r.xMin + cr, r.yMin), new Vector2(r.xMax - cr, r.yMin));
-            draw.Line(new Vector2(r.xMax, r.yMin + cr), new Vector2(r.xMax, r.yMax - cr));
-            draw.Line(new Vector2(r.xMax - cr, r.yMax), new Vector2(r.xMin + cr, r.yMax));
-            draw.Line(new Vector2(r.xMin, r.yMax - cr), new Vector2(r.xMin, r.yMin + cr));
+
             const int Steps = 6;
-            DrawArc(draw, new Vector2(r.xMax - cr, r.yMin + cr), cr, -0.5f * Mathf.PI, 0f, Steps);
-            DrawArc(draw, new Vector2(r.xMax - cr, r.yMax - cr), cr, 0f, 0.5f * Mathf.PI, Steps);
-            DrawArc(draw, new Vector2(r.xMin + cr, r.yMax - cr), cr, 0.5f * Mathf.PI, Mathf.PI, Steps);
-            DrawArc(draw, new Vector2(r.xMin + cr, r.yMin + cr), cr, Mathf.PI, 1.5f * Mathf.PI, Steps);
+            var pts = new List<Vector2>(4 * (Steps + 2));
+            // Start/end at top edge midpoint so the closure is on a straight edge, not a corner.
+            AddPoint(pts, new Vector2((r.xMin + r.xMax) * 0.5f, r.yMax));
+            AddPoint(pts, new Vector2(r.xMax - cr, r.yMax));
+            AddArcPoints(pts, new Vector2(r.xMax - cr, r.yMax - cr), cr, 0.5f * Mathf.PI, 0f, Steps);
+            AddPoint(pts, new Vector2(r.xMax, r.yMin + cr));
+            AddArcPoints(pts, new Vector2(r.xMax - cr, r.yMin + cr), cr, 0f, -0.5f * Mathf.PI, Steps);
+            AddPoint(pts, new Vector2(r.xMin + cr, r.yMin));
+            AddArcPoints(pts, new Vector2(r.xMin + cr, r.yMin + cr), cr, -0.5f * Mathf.PI, -Mathf.PI, Steps);
+            AddPoint(pts, new Vector2(r.xMin, r.yMax - cr));
+            AddArcPoints(pts, new Vector2(r.xMin + cr, r.yMax - cr), cr, Mathf.PI, 0.5f * Mathf.PI, Steps);
+            AddPoint(pts, new Vector2(r.xMin + cr, r.yMax));
+            if (pts.Count > 1 && (pts[pts.Count - 1] - pts[0]).sqrMagnitude < 0.000001f)
+                pts.RemoveAt(pts.Count - 1);
+            draw.Polyline(pts, cycle: true);
         }
 
-        private static void DrawArc(CommandBuilder2D draw, Vector2 center, float radius, float a0, float a1, int steps)
+        private static void AddPoint(List<Vector2> pts, Vector2 p)
         {
-            Vector2 prev = center + radius * new Vector2(Mathf.Cos(a0), Mathf.Sin(a0));
+            if (pts.Count == 0 || (pts[pts.Count - 1] - p).sqrMagnitude > 0.000001f)
+                pts.Add(p);
+        }
+
+        private static void AddArcPoints(List<Vector2> pts, Vector2 center, float radius, float a0, float a1, int steps)
+        {
             for (int i = 1; i <= steps; i++)
             {
                 float a = Mathf.Lerp(a0, a1, i / (float)steps);
-                Vector2 next = center + radius * new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-                draw.Line(prev, next);
-                prev = next;
+                AddPoint(pts, center + radius * new Vector2(Mathf.Cos(a), Mathf.Sin(a)));
             }
         }
 
